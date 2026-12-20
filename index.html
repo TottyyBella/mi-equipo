@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mi Equipo · Tablero de trabajo</title>
+<style>
+  :root{
+    --bg:#f5f6fa; --panel:#fff; --line:#e3e5ee; --text:#232634; --muted:#6b7080;
+    --primary:#4f46e5; --primary-soft:#eef0ff; --radius:10px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh;overflow:hidden}
+  button{font:inherit;cursor:pointer}
+  input,select,textarea{font:inherit;color:inherit}
+
+  /* Sidebar */
+  #sidebar{width:250px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 14px;gap:14px;overflow-y:auto}
+  .brand{display:flex;align-items:center;gap:10px}
+  .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#4f46e5,#06b6d4);display:grid;place-items:center;color:#fff;font-weight:700}
+  #workspaceName{font-weight:700;font-size:17px;outline:none;border-radius:6px;padding:2px 4px}
+  #workspaceName:focus{background:var(--primary-soft)}
+  .side-title{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:6px 4px 0;display:flex;justify-content:space-between;align-items:center}
+  .side-title button{border:none;background:none;color:var(--primary);font-size:18px;line-height:1;padding:0 4px}
+  .board-link{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;color:var(--text);cursor:pointer}
+  .board-link:hover{background:var(--bg)}
+  .board-link.active{background:var(--primary-soft);color:var(--primary);font-weight:600}
+  .board-link .x{opacity:0;border:none;background:none;color:var(--muted)}
+  .board-link:hover .x{opacity:1}
+  .side-btn{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:none;background:none;padding:8px 10px;border-radius:8px;color:var(--text)}
+  .side-btn:hover{background:var(--bg)}
+  .side-foot{margin-top:auto;font-size:12px;color:var(--muted);line-height:1.4;padding:0 4px}
+
+  /* Main */
+  main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .topbar{background:var(--panel);border-bottom:1px solid var(--line);padding:16px 24px 0}
+  .top-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  #menuBtn{display:none;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px}
+  #boardTitle{font-size:24px;margin:0;outline:none;border-radius:6px;padding:2px 6px;flex:1;min-width:150px}
+  #boardTitle:focus{background:var(--primary-soft)}
+  .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 0}
+  .tabs{display:flex;gap:4px;margin-right:auto}
+  .tab{border:none;background:none;padding:8px 12px;border-bottom:2px solid transparent;color:var(--muted)}
+  .tab.active{color:var(--primary);border-color:var(--primary);font-weight:600}
+  .field{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:#fff}
+  .btn{border:none;border-radius:8px;padding:8px 14px;background:var(--primary);color:#fff;font-weight:600}
+  .btn:hover{filter:brightness(1.08)}
+  .btn.ghost{background:#fff;color:var(--text);border:1px solid var(--line);font-weight:500}
+
+  #content{flex:1;overflow:auto;padding:22px 24px 60px}
+
+  /* Groups / table */
+  .group{margin-bottom:28px}
+  .group-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .group-head .toggle{border:none;background:none;color:var(--gc);font-size:14px;width:22px}
+  .group-name{border:1px solid transparent;background:transparent;color:var(--gc);font-weight:700;font-size:17px;padding:3px 6px;border-radius:6px;min-width:60px}
+  .group-name:hover,.group-name:focus{border-color:var(--line);background:#fff;outline:none}
+  .count{color:var(--muted);font-size:13px}
+  .icon-btn{border:none;background:none;color:var(--muted);padding:4px 6px;border-radius:6px}
+  .icon-btn:hover{background:#e9ebf3;color:var(--text)}
+  .table-wrap{overflow-x:auto;background:var(--panel);border-radius:var(--radius);border:1px solid var(--line);border-left:5px solid var(--gc)}
+  table{border-collapse:collapse;width:100%;min-width:820px}
+  th{font-size:12px;font-weight:600;color:var(--muted);text-align:center;padding:8px;border-bottom:1px solid var(--line);background:#fafbfd}
+  th:first-child{text-align:left;padding-left:14px}
+  td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0;height:40px;text-align:center}
+  td:last-child{border-right:none}
+  tr:hover td{background:#fafbff}
+  .cell-name{display:flex;align-items:center;gap:6px;padding:0 8px}
+  .cell-name input{flex:1;border:1px solid transparent;background:transparent;padding:6px;border-radius:6px}
+  .cell-name input:hover,.cell-name input:focus{border-color:var(--line);background:#fff;outline:none}
+  .open-btn{border:1px solid transparent;background:none;color:var(--muted);border-radius:6px;padding:3px 7px;font-size:13px;white-space:nowrap}
+  tr:hover .open-btn{border-color:var(--line)}
+  .pill{width:100%;height:40px;border:none;color:#fff;font-weight:600;text-align:center;text-align-last:center;appearance:none;-webkit-appearance:none;cursor:pointer}
+  .pill option{color:#232634;background:#fff}
+  .owner-sel{width:100%;height:40px;border:none;background:transparent;text-align:center;text-align-last:center;cursor:pointer}
+  .date-in{border:none;background:transparent;text-align:center;height:40px;width:100%}
+  .date-in.overdue{color:#e2445c;font-weight:600}
+  .add-row td{text-align:left}
+  .add-row input{width:100%;border:none;background:transparent;padding:10px 14px;outline:none}
+  .summary{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:8px 0 0 5px;max-width:300px;background:#e9ebf3}
+  .add-group{margin-top:4px}
+
+  /* Kanban */
+  .kanban{display:flex;gap:16px;align-items:flex-start;min-height:100%}
+  .kcol{background:#eceef5;border-radius:var(--radius);width:280px;flex-shrink:0;padding:10px;min-height:200px}
+  .kcol.over{outline:2px dashed var(--primary)}
+  .kcol h3{margin:0 0 10px;font-size:14px;color:#fff;padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between}
+  .card{background:#fff;border-radius:8px;padding:10px 12px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.08);cursor:grab}
+  .card:active{cursor:grabbing}
+  .card .t{font-weight:600;margin-bottom:8px}
+  .card .meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);gap:6px}
+  .tag{font-size:11px;padding:2px 7px;border-radius:10px;color:#fff}
+
+  .avatar{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-size:11px;font-weight:700;flex-shrink:0}
+
+  /* Drawer & modal */
+  .overlay{position:fixed;inset:0;background:rgba(20,22,40,.35);display:none;z-index:20}
+  .overlay.show{display:block}
+  #drawer{position:fixed;top:0;right:0;height:100vh;width:min(480px,100vw);background:#fff;z-index:21;transform:translateX(100%);transition:transform .2s;display:flex;flex-direction:column;box-shadow:-4px 0 20px rgba(0,0,0,.1)}
+  #drawer.show{transform:none}
+  .drawer-head{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
+  .drawer-head input{flex:1;font-size:19px;font-weight:700;border:1px solid transparent;padding:4px 6px;border-radius:6px}
+  .drawer-head input:focus{border-color:var(--line);outline:none}
+  .drawer-body{padding:18px 20px;overflow-y:auto;flex:1}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+  .grid2 label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+  textarea.field{width:100%;resize:vertical;min-height:70px}
+  .update{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px}
+  .update .who{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:6px}
+  .update .when{color:var(--muted);font-size:12px;margin-left:auto}
+  .update p{margin:0;white-space:pre-wrap}
+  h4{margin:18px 0 8px}
+
+  #modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border-radius:14px;width:min(440px,94vw);z-index:22;padding:20px;display:none;max-height:85vh;overflow-y:auto}
+  #modal.show{display:block}
+  .member{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .member span{flex:1}
+  .row{display:flex;gap:8px;margin-top:12px}
+  .row input[type=text]{flex:1}
+  .empty{color:var(--muted);text-align:center;padding:40px}
+
+  @media (max-width:800px){
+    #sidebar{position:fixed;left:0;top:0;bottom:0;z-index:21;transform:translateX(-100%);transition:transform .2s}
+    #sidebar.show{transform:none;box-shadow:4px 0 20px rgba(0,0,0,.15)}
+    #menuBtn{display:inline-block}
+    .topbar{padding:12px 14px 0}
+    #content{padding:16px 12px 60px}
+  }
+</style>
+</head>
+<body>
+
+<aside id="sidebar">
+  <div class="brand">
+    <div class="logo">✓</div>
+    <div id="workspaceName" contenteditable="true" spellcheck="false"></div>
+  </div>
+  <div>
+    <div class="side-title">Tableros <button data-act="add-board" title="Nuevo tablero">+</button></div>
+    <div id="boardList"></div>
+  </div>
+  <div>
+    <div class="side-title">Equipo</div>
+    <button class="side-btn" data-act="members">👥 Gestionar empleados</button>
+    <button class="side-btn" data-act="export">⬇️ Descargar copia (respaldo)</button>
+    <button class="side-btn" data-act="import">⬆️ Cargar copia</button>
+    <input type="file" id="importFile" accept=".json" hidden>
+  </div>
+  <div class="side-foot">Los datos se guardan en este navegador. Descarga una copia de vez en cuando para no perderlos.</div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <div class="top-row">
+      <button id="menuBtn" data-act="menu">☰</button>
+      <h1 id="boardTitle" contenteditable="true" spellcheck="false"></h1>
+    </div>
+    <div class="tools">
+      <div class="tabs">
+        <button class="tab" data-view="table">▦ Tabla</button>
+        <button class="tab" data-view="kanban">▥ Kanban</button>
+      </div>
+      <input id="search" class="field" type="search" placeholder="🔍 Buscar tarea">
+      <select id="personFilter" class="field"></select>
+      <button class="btn" data-act="new-item">+ Nueva tarea</button>
+    </div>
+  </div>
+  <section id="content"></section>
+</main>
+
+<div class="overlay" id="overlay"></div>
+<div id="drawer"></div>
+<div id="modal"></div>
+
+<script>
+const STORE_KEY = 'mi-equipo-app-v1';
+const STATUSES = [
+  {k:'todo',  label:'Sin empezar', color:'#a3a8b8'},
+  {k:'doing', label:'En progreso', color:'#fdab3d'},
+  {k:'stuck', label:'Atascado',    color:'#e2445c'},
+  {k:'done',  label:'Listo',       color:'#00c875'},
+];
+const PRIORITIES = [
+  {k:'low',  label:'Baja',    color:'#579bfc'},
+  {k:'med',  label:'Media',   color:'#5559df'},
+  {k:'high', label:'Alta',    color:'#9d50dd'},
+  {k:'crit', label:'Crítica', color:'#333652'},
+];
+const GROUP_COLORS = ['#579bfc','#a25ddc','#00c875','#fdab3d','#e2445c','#037f4c','#ff642e'];
+const MEMBER_COLORS = ['#4f46e5','#06b6d4','#e2445c','#00a86b','#fdab3d','#9d50dd','#ff642e','#2b76e5'];
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today = () => ymd(new Date());
+const addDays = n => { const d = new Date(); d.setDate(d.getDate()+n); return ymd(d); };
+
+function seed(){
+  const m = ['Ana Torres','Luis Pérez','María Gómez','Carlos Ruiz'].map((name,i)=>({id:uid(),name,color:MEMBER_COLORS[i]}));
+  const item = (name,owner,status,priority,due,notes='') => ({id:uid(),name,owner,status,priority,due,notes,updates:[]});
+  return {
+    workspace:'Mi Empresa',
+    members:m,
+    view:'table',
+    boards:[
+      {id:uid(),name:'Proyectos del equipo',groups:[
+        {id:uid(),name:'Esta semana',color:GROUP_COLORS[0],collapsed:false,items:[
+          item('Preparar propuesta para cliente',m[0].id,'doing','high',addDays(2),'Incluir precios actualizados.'),
+          item('Actualizar inventario',m[1].id,'todo','med',addDays(3)),
+          item('Revisar facturas pendientes',m[2].id,'stuck','crit',addDays(-1),'Falta respuesta del proveedor.'),
+        ]},
+        {id:uid(),name:'Próxima semana',color:GROUP_COLORS[1],collapsed:false,items:[
+          item('Reunión de planificación mensual',m[3].id,'todo','med',addDays(8)),
+          item('Publicar contenido en redes',m[0].id,'todo','low',addDays(9)),
+        ]},
+        {id:uid(),name:'Completado',color:GROUP_COLORS[2],collapsed:false,items:[
+          item('Capacitación de nuevo empleado',m[2].id,'done','med',addDays(-4)),
+        ]},
+      ]},
+      {id:uid(),name:'Ventas',groups:[
+        {id:uid(),name:'Clientes potenciales',color:GROUP_COLORS[3],collapsed:false,items:[
+          item('Llamar a cliente nuevo',m[1].id,'todo','high',addDays(1)),
+        ]},
+      ]},
+    ],
+  };
+}
+
+let state;
+try { state = JSON.parse(localStorage.getItem(STORE_KEY)) || seed(); } catch { state = seed(); }
+if (!state.currentBoard || !state.boards.find(b=>b.id===state.currentBoard)) state.currentBoard = state.boards[0]?.id;
+let openItem = null; // {g, i}
+const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+
+const board = () => state.boards.find(b => b.id === state.currentBoard);
+const member = id => state.members.find(m => m.id === id);
+const prioOf = k => PRIORITIES.find(p => p.k === k) || PRIORITIES[1];
+const findGroup = gid => board()?.groups.find(g => g.id === gid);
+const findItem = (gid, iid) => findGroup(gid)?.items.find(i => i.id === iid);
+const initials = n => n.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
+const avatar = id => { const m = member(id); return m ? `<span class="avatar" style="background:${m.color}" title="${esc(m.name)}">${esc(initials(m.name))}</span>` : `<span class="avatar" style="background:#d0d3dd" title="Sin asignar">?</span>`; };
+const isOverdue = it => it.due && it.status !== 'done' && it.due < today();
+const fmtDate = d => d ? new Date(d+'T00:00').toLocaleDateString('es',{day:'numeric',month:'short'}) : '';
+
+function matches(it){
+  const q = $('#search').value.trim().toLowerCase();
+  const p = $('#personFilter').value;
+  if (q && !it.name.toLowerCase().includes(q)) return false;
+  if (p === '__none' && it.owner) return false;
+  if (p && p !== '__none' && it.owner !== p) return false;
+  return true;
+}
+
+/* ---------- Render ---------- */
+function render(){ save(); renderSidebar(); renderHeader(); renderContent(); if (openItem) renderDrawer(); }
+
+function renderSidebar(){
+  const ws = $('#workspaceName'); if (document.activeElement !== ws) ws.textContent = state.workspace;
+  $('#boardList').innerHTML = state.boards.map(b => `
+    <div class="board-link ${b.id===state.currentBoard?'active':''}" data-act="select-board" data-b="${b.id}">
+      <span>📋 ${esc(b.name)}</span>
+      <button class="x" data-act="del-board" data-b="${b.id}" title="Eliminar tablero">✕</button>
+    </div>`).join('');
+}
+
+function renderHeader(){
+  const t = $('#boardTitle'); if (document.activeElement !== t) t.textContent = board()?.name || '';
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.view === state.view));
+  const pf = $('#personFilter'), cur = pf.value;
+  pf.innerHTML = `<option value="">👤 Todas las personas</option>` + state.members.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('') + `<option value="__none">Sin asignar</option>`;
+  pf.value = [...pf.options].some(o=>o.value===cur) ? cur : '';
+}
+
+function renderContent(){
+  const b = board();
+  if (!b){ $('#content').innerHTML = `<div class="empty">No hay tableros. Crea uno con el botón + de la izquierda.</div>`; return; }
+  $('#content').innerHTML = state.view === 'kanban' ? kanbanHTML(b) : tableHTML(b);
+}
+
+function selectHTML(field, list, value, gid, iid){
+  const c = list.find(x=>x.k===value)?.color || '#ccc';
+  return `<select class="pill" style="background:${c}" data-field="${field}" data-g="${gid}" data-i="${iid}">` +
+    list.map(x=>`<option value="${x.k}" ${x.k===value?'selected':''}>${x.label}</option>`).join('') + `</select>`;
+}
+
+function ownerSelect(it, gid){
+  return `<select class="owner-sel" data-field="owner" data-g="${gid}" data-i="${it.id}">
+    <option value="">— Sin asignar</option>
+    ${state.members.map(m=>`<option value="${m.id}" ${m.id===it.owner?'selected':''}>${esc(m.name)}</option>`).join('')}
+  </select>`;
+}
+
+function tableHTML(b){
+  return b.groups.map(g => {
+    const items = g.items.filter(matches);
+    const total = g.items.length || 1;
+    const summary = STATUSES.map(s => { const n = g.items.filter(i=>i.status===s.k).length; return n ? `<div style="width:${n/total*100}%;background:${s.color}" title="${s.label}: ${n}"></div>` : ''; }).join('');
+    return `<div class="group" style="--gc:${g.color}">
+      <div class="group-head">
+        <button class="toggle" data-act="toggle-group" data-g="${g.id}">${g.collapsed?'▸':'▾'}</button>
+        <input class="group-name" data-field="group-name" data-g="${g.id}" value="${esc(g.name)}" size="${Math.max(g.name.length,6)}">
+        <span class="count">${g.items.length} tarea${g.items.length===1?'':'s'}</span>
+        <button class="icon-btn" data-act="color-group" data-g="${g.id}" title="Cambiar color">🎨</button>
+        <button class="icon-btn" data-act="del-group" data-g="${g.id}" title="Eliminar grupo">🗑</button>
+      </div>
+      ${g.collapsed ? '' : `
+      <div class="table-wrap"><table>
+        <thead><tr><th style="width:38%">Tarea</th><th>Responsable</th><th>Estado</th><th>Prioridad</th><th>Fecha límite</th><th style="width:44px"></th></tr></thead>
+        <tbody>
+          ${items.map(it => `<tr>
+            <td><div class="cell-name">
+              <input data-field="name" data-g="${g.id}" data-i="${it.id}" value="${esc(it.name)}">
+              <button class="open-btn" data-act="open" data-g="${g.id}" data-i="${it.id}" title="Abrir detalles">💬 ${it.updates.length||''}</button>
+            </div></td>
+            <td>${ownerSelect(it, g.id)}</td>
+            <td style="width:140px">${selectHTML('status', STATUSES, it.status, g.id, it.id)}</td>
+            <td style="width:120px">${selectHTML('priority', PRIORITIES, it.priority, g.id, it.id)}</td>
+            <td style="width:140px"><input type="date" class="date-in ${isOverdue(it)?'overdue':''}" data-field="due" data-g="${g.id}" data-i="${it.id}" value="${it.due||''}"></td>
+            <td><button class="icon-btn" data-act="del-item" data-g="${g.id}" data-i="${it.id}" title="Eliminar">✕</button></td>
+          </tr>`).join('')}
+          <tr class="add-row"><td colspan="6"><input data-add="${g.id}" placeholder="+ Agregar tarea (escribe y presiona Enter)"></td></tr>
+        </tbody>
+      </table></div>
+      <div class="summary">${summary}</div>`}
+    </div>`;
+  }).join('') + `<button class="btn ghost add-group" data-act="add-group">+ Agregar grupo</button>`;
+}
+
+function kanbanHTML(b){
+  return `<div class="kanban">` + STATUSES.map(s => {
+    const cards = [];
+    b.groups.forEach(g => g.items.filter(i => i.status===s.k && matches(i)).forEach(it => cards.push({g,it})));
+    return `<div class="kcol" data-drop="${s.k}">
+      <h3 style="background:${s.color}">${s.label}<span>${cards.length}</span></h3>
+      ${cards.map(({g,it}) => `<div class="card" draggable="true" data-drag="${g.id}|${it.id}" data-act="open" data-g="${g.id}" data-i="${it.id}">
+        <div class="t">${esc(it.name)}</div>
+        <div class="meta">
+          <span class="tag" style="background:${g.color}">${esc(g.name)}</span>
+          <span class="tag" style="background:${prioOf(it.priority).color}">${prioOf(it.priority).label}</span>
+          <span style="${isOverdue(it)?'color:#e2445c;font-weight:600':''}">${fmtDate(it.due)}</span>
+          ${avatar(it.owner)}
+        </div>
+      </div>`).join('')}
+    </div>`;
+  }).join('') + `</div>`;
+}
+
+function renderDrawer(){
+  const it = findItem(openItem.g, openItem.i);
+  if (!it){ closeDrawer(); return; }
+  const g = findGroup(openItem.g);
+  const d = $('#drawer');
+  d.innerHTML = `
+    <div class="drawer-head">
+      <input data-field="d-name" value="${esc(it.name)}">
+      <button class="icon-btn" data-act="close-drawer" style="font-size:20px">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="grid2">
+        <label>Grupo<select class="field" data-field="d-group">${board().groups.map(x=>`<option value="${x.id}" ${x.id===g.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+        <label>Responsable<select class="field" data-field="d-owner"><option value="">— Sin asignar</option>${state.members.map(m=>`<option value="${m.id}" ${m.id===it.owner?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
+        <label>Estado<select class="field" data-field="d-status">${STATUSES.map(s=>`<option value="${s.k}" ${s.k===it.status?'selected':''}>${s.label}</option>`).join('')}</select></label>
+        <label>Prioridad<select class="field" data-field="d-priority">${PRIORITIES.map(p=>`<option value="${p.k}" ${p.k===it.priority?'selected':''}>${p.label}</option>`).join('')}</select></label>
+        <label>Fecha límite<input type="date" class="field" data-field="d-due" value="${it.due||''}"></label>
+      </div>
+      <h4>Descripción</h4>
+      <textarea class="field" data-field="d-notes" placeholder="Detalles de la tarea…">${esc(it.notes)}</textarea>
+      <h4>Actualizaciones</h4>
+      <textarea class="field" id="newUpdate" placeholder="Escribe un avance, pregunta o comentario…"></textarea>
+      <div class="row">
+        <select class="field" id="updateAuthor">${state.members.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>
+        <button class="btn" data-act="post-update">Publicar</button>
+      </div>
+      ${[...it.updates].reverse().map(u => `<div class="update">
+        <div class="who">${avatar(u.author)} <b>${esc(member(u.author)?.name || 'Ex-empleado')}</b>
+          <span class="when">${new Date(u.ts).toLocaleString('es',{dateStyle:'short',timeStyle:'short'})}</span>
+          <button class="icon-btn" data-act="del-update" data-u="${u.id}" title="Eliminar">✕</button></div>
+        <p>${esc(u.text)}</p></div>`).join('') || '<p class="count" style="margin-top:12px">Todavía no hay actualizaciones.</p>'}
+    </div>`;
+}
+
+function openDrawer(g,i){ openItem = {g,i}; renderDrawer(); $('#drawer').classList.add('show'); $('#overlay').classList.add('show'); }
+function closeDrawer(){ openItem = null; $('#drawer').classList.remove('show'); $('#modal').classList.remove('show'); $('#overlay').classList.remove('show'); $('#sidebar').classList.remove('show'); }
+
+function renderMembers(){
+  $('#modal').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">👥 Empleados</h3><button class="icon-btn" data-act="close-drawer" style="font-size:20px">✕</button></div>
+    ${state.members.map(m=>`<div class="member">${avatar(m.id)}<span>${esc(m.name)}</span>
+      <span class="count" style="flex:0;white-space:nowrap">${state.boards.flatMap(b=>b.groups.flatMap(g=>g.items)).filter(i=>i.owner===m.id && i.status!=='done').length} pendientes</span>
+      <button class="icon-btn" data-act="del-member" data-m="${m.id}" title="Quitar">✕</button></div>`).join('') || '<p class="count">Aún no hay empleados.</p>'}
+    <div class="row"><input type="text" class="field" id="newMember" placeholder="Nombre del empleado"><button class="btn" data-act="add-member">Agregar</button></div>`;
+}
+
+/* ---------- Events ---------- */
+document.addEventListener('click', e => {
+  const tab = e.target.closest('[data-view]');
+  if (tab){ state.view = tab.dataset.view; render(); return; }
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act, g = el.dataset.g, i = el.dataset.i, b = el.dataset.b;
+  const bd = board();
+  switch (act){
+    case 'menu': $('#sidebar').classList.add('show'); $('#overlay').classList.add('show'); break;
+    case 'select-board': state.currentBoard = b; closeDrawer(); render(); break;
+    case 'add-board': {
+      const name = prompt('Nombre del nuevo tablero:', 'Nuevo tablero'); if (!name) return;
+      const nb = {id:uid(), name, groups:[{id:uid(),name:'Tareas',color:GROUP_COLORS[0],collapsed:false,items:[]}]};
+      state.boards.push(nb); state.currentBoard = nb.id; render(); break;
+    }
+    case 'del-board': {
+      e.stopPropagation();
+      const target = state.boards.find(x=>x.id===b);
+      if (!confirm(`¿Eliminar el tablero "${target.name}" y todas sus tareas?`)) return;
+      state.boards = state.boards.filter(x=>x.id!==b);
+      if (state.currentBoard === b) state.currentBoard = state.boards[0]?.id;
+      render(); break;
+    }
+    case 'toggle-group': findGroup(g).collapsed = !findGroup(g).collapsed; render(); break;
+    case 'color-group': { const gr = findGroup(g); gr.color = GROUP_COLORS[(GROUP_COLORS.indexOf(gr.color)+1) % GROUP_COLORS.length]; render(); break; }
+    case 'del-group': {
+      const gr = findGroup(g);
+      if (gr.items.length && !confirm(`¿Eliminar el grupo "${gr.name}" con ${gr.items.length} tareas?`)) return;
+      bd.groups = bd.groups.filter(x=>x.id!==g); render(); break;
+    }
+    case 'add-group': bd.groups.unshift({id:uid(), name:'Nuevo grupo', color:GROUP_COLORS[bd.groups.length % GROUP_COLORS.length], collapsed:false, items:[]}); render(); break;
+    case 'new-item': {
+      if (!bd) return;
+      if (!bd.groups.length) bd.groups.push({id:uid(),name:'Tareas',color:GROUP_COLORS[0],collapsed:false,items:[]});
+      const it = {id:uid(), name:'Nueva tarea', owner:'', status:'todo', priority:'med', due:'', notes:'', updates:[]};
+      bd.groups[0].items.unshift(it); bd.groups[0].collapsed = false; render(); openDrawer(bd.groups[0].id, it.id);
+      const n = document.querySelector('[data-field="d-name"]'); n?.focus({preventScroll:true}); n?.select(); break;
+    }
+    case 'del-item': { const gr = findGroup(g); const it = findItem(g,i); if (!confirm(`¿Eliminar "${it.name}"?`)) return; gr.items = gr.items.filter(x=>x.id!==i); render(); break; }
+    case 'open': openDrawer(g, i); break;
+    case 'close-drawer': closeDrawer(); break;
+    case 'post-update': {
+      const text = $('#newUpdate').value.trim(); if (!text) return;
+      findItem(openItem.g, openItem.i).updates.push({id:uid(), author:$('#updateAuthor').value, text, ts:Date.now()});
+      render(); break;
+    }
+    case 'del-update': { const it = findItem(openItem.g, openItem.i); it.updates = it.updates.filter(u=>u.id!==el.dataset.u); render(); break; }
+    case 'members': renderMembers(); $('#modal').classList.add('show'); $('#overlay').classList.add('show'); $('#sidebar').classList.remove('show'); break;
+    case 'add-member': {
+      const name = $('#newMember').value.trim(); if (!name) return;
+      state.members.push({id:uid(), name, color:MEMBER_COLORS[state.members.length % MEMBER_COLORS.length]});
+      render(); renderMembers(); $('#newMember').focus(); break;
+    }
+    case 'del-member': {
+      const m = member(el.dataset.m);
+      if (!confirm(`¿Quitar a ${m.name}? Sus tareas quedarán sin asignar.`)) return;
+      state.members = state.members.filter(x=>x.id!==m.id);
+      state.boards.forEach(b2=>b2.groups.forEach(g2=>g2.items.forEach(it=>{ if (it.owner===m.id) it.owner=''; })));
+      render(); renderMembers(); break;
+    }
+    case 'export': {
+      const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `respaldo-${today()}.json`; a.click(); break;
+    }
+    case 'import': $('#importFile').click(); break;
+  }
+});
+
+document.addEventListener('change', e => {
+  const f = e.target.dataset.field; if (!f) return;
+  const v = e.target.value;
+  if (f === 'group-name'){ findGroup(e.target.dataset.g).name = v || 'Sin nombre'; render(); return; }
+  if (f.startsWith('d-')){
+    if (!openItem) return;
+    const it = findItem(openItem.g, openItem.i);
+    const key = f.slice(2);
+    if (key === 'group'){
+      const from = findGroup(openItem.g), to = findGroup(v);
+      from.items = from.items.filter(x=>x.id!==it.id); to.items.push(it); openItem.g = v;
+    } else if (key === 'name'){ it.name = v || 'Sin nombre'; }
+    else it[key] = v;
+    render(); return;
+  }
+  const it = findItem(e.target.dataset.g, e.target.dataset.i); if (!it) return;
+  it[f] = f === 'name' ? (v || 'Sin nombre') : v;
+  render();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.dataset.add){
+    const name = e.target.value.trim(); if (!name) return;
+    const gid = e.target.dataset.add;
+    findGroup(gid).items.push({id:uid(), name, owner:'', status:'todo', priority:'med', due:'', notes:'', updates:[]});
+    render();
+    document.querySelector(`[data-add="${gid}"]`)?.focus();
+  } else if (e.key === 'Enter' && e.target.id === 'newMember'){
+    document.querySelector('[data-act="add-member"]').click();
+  } else if (e.key === 'Enter' && (e.target.matches('.cell-name input, .group-name, [data-field="d-name"]') || e.target.isContentEditable)){
+    e.preventDefault(); e.target.blur();
+  } else if (e.key === 'Escape'){ closeDrawer(); }
+});
+
+$('#overlay').addEventListener('click', closeDrawer);
+$('#search').addEventListener('input', renderContent);
+$('#personFilter').addEventListener('change', renderContent);
+$('#workspaceName').addEventListener('blur', e => { state.workspace = e.target.textContent.trim() || 'Mi Empresa'; render(); });
+$('#boardTitle').addEventListener('blur', e => { const b = board(); if (b){ b.name = e.target.textContent.trim() || 'Sin nombre'; render(); } });
+$('#importFile').addEventListener('change', async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.boards) || !Array.isArray(data.members)) throw new Error();
+    if (!confirm('Esto reemplazará todos los datos actuales. ¿Continuar?')) return;
+    state = data; if (!state.boards.find(b=>b.id===state.currentBoard)) state.currentBoard = state.boards[0]?.id;
+    closeDrawer(); render();
+  } catch { alert('El archivo no es una copia válida.'); }
+  e.target.value = '';
+});
+
+/* Drag & drop en Kanban */
+document.addEventListener('dragstart', e => { const c = e.target.closest?.('[data-drag]'); if (c) e.dataTransfer.setData('text/plain', c.dataset.drag); });
+document.addEventListener('dragover', e => { const col = e.target.closest?.('[data-drop]'); if (col){ e.preventDefault(); col.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const col = e.target.closest?.('[data-drop]'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('over'); });
+document.addEventListener('drop', e => {
+  const col = e.target.closest?.('[data-drop]'); if (!col) return;
+  e.preventDefault();
+  const [g, i] = e.dataTransfer.getData('text/plain').split('|');
+  const it = findItem(g, i); if (it){ it.status = col.dataset.drop; render(); } else col.classList.remove('over');
+});
+
+render();
+</script>
+</body>
+</html>
