@@ -119,6 +119,23 @@
   .row input[type=text]{flex:1}
   .empty{color:var(--muted);text-align:center;padding:40px}
 
+  #login{position:fixed;inset:0;background:linear-gradient(135deg,#eef0ff,#e0f7fb);display:none;place-items:center;z-index:40;padding:16px}
+  #login.show{display:grid}
+  .login-card{background:#fff;border-radius:16px;padding:28px;width:min(380px,100%);box-shadow:0 10px 40px rgba(30,30,80,.12)}
+  .login-card h2{margin:12px 0 4px}
+  .login-card p{color:var(--muted);margin:0 0 16px;font-size:14px}
+  .login-card input{width:100%;margin-bottom:10px}
+  .login-card .btn{width:100%;margin-top:4px}
+  .login-card .links{display:flex;justify-content:space-between;margin-top:14px;font-size:13px}
+  .login-card .links a{color:var(--primary);cursor:pointer}
+  #loginMsg{font-size:13px;margin-top:12px;min-height:18px}
+  #loginMsg.err{color:#e2445c} #loginMsg.ok{color:#00a86b}
+  #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#232634;color:#fff;padding:10px 16px;border-radius:8px;z-index:50;display:none;max-width:90vw}
+  #toast.show{display:block}
+  .me{display:flex;align-items:center;gap:8px;padding:8px 6px;border-top:1px solid var(--line);font-size:13px}
+  .me span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .badge{font-size:10px;background:var(--primary-soft);color:var(--primary);padding:1px 6px;border-radius:8px;margin-left:4px}
+
   @media (max-width:800px){
     #sidebar{position:fixed;left:0;top:0;bottom:0;z-index:21;transform:translateX(-100%);transition:transform .2s}
     #sidebar.show{transform:none;box-shadow:4px 0 20px rgba(0,0,0,.15)}
@@ -143,10 +160,10 @@
     <div class="side-title">Equipo</div>
     <button class="side-btn" data-act="members">👥 Gestionar empleados</button>
     <button class="side-btn" data-act="export">⬇️ Descargar copia (respaldo)</button>
-    <button class="side-btn" data-act="import">⬆️ Cargar copia</button>
-    <input type="file" id="importFile" accept=".json" hidden>
   </div>
-  <div class="side-foot">Los datos se guardan en este navegador. Descarga una copia de vez en cuando para no perderlos.</div>
+  <div class="side-foot">
+    <div class="me" id="meBox"></div>
+  </div>
 </aside>
 
 <main>
@@ -171,9 +188,34 @@
 <div class="overlay" id="overlay"></div>
 <div id="drawer"></div>
 <div id="modal"></div>
+<div id="toast"></div>
 
+<div id="login">
+  <div class="login-card">
+    <div class="logo">✓</div>
+    <h2 id="loginTitle">Entrar</h2>
+    <p id="loginSub">Usa el correo con el que tu administrador te agregó al equipo.</p>
+    <form id="loginForm">
+      <input class="field" id="loginEmail" type="email" placeholder="Correo" autocomplete="email" required>
+      <input class="field" id="loginPass" type="password" placeholder="Contraseña (mínimo 6 caracteres)" autocomplete="current-password" minlength="6" required>
+      <button class="btn" id="loginBtn" type="submit">Entrar</button>
+    </form>
+    <div class="links">
+      <a id="toggleMode">Crear cuenta</a>
+      <a id="forgot">Olvidé mi contraseña</a>
+    </div>
+    <div id="loginMsg"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const STORE_KEY = 'mi-equipo-app-v1';
+/* ====== CONFIGURACIÓN DE SUPABASE ====== */
+const SUPABASE_URL = 'https://jzeyotplxosvoqneajbd.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_6Dqu6QPHwxpx8h3rxmiWZQ_hBJk0Ld8'; // clave pública: está hecha para ir en la página
+/* ======================================= */
+
+const PREFS_KEY = 'mi-equipo-prefs-v2';
 const STATUSES = [
   {k:'todo',  label:'Sin empezar', color:'#a3a8b8'},
   {k:'doing', label:'En progreso', color:'#fdab3d'},
@@ -189,49 +231,117 @@ const PRIORITIES = [
 const GROUP_COLORS = ['#579bfc','#a25ddc','#00c875','#fdab3d','#e2445c','#037f4c','#ff642e'];
 const MEMBER_COLORS = ['#4f46e5','#06b6d4','#e2445c','#00a86b','#fdab3d','#9d50dd','#ff642e','#2b76e5'];
 
-const uid = () => Math.random().toString(36).slice(2, 10);
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const today = () => ymd(new Date());
-const addDays = n => { const d = new Date(); d.setDate(d.getDate()+n); return ymd(d); };
 
-function seed(){
-  const m = ['Ana Torres','Luis Pérez','María Gómez','Carlos Ruiz'].map((name,i)=>({id:uid(),name,color:MEMBER_COLORS[i]}));
-  const item = (name,owner,status,priority,due,notes='') => ({id:uid(),name,owner,status,priority,due,notes,updates:[]});
-  return {
-    workspace:'Mi Empresa',
-    members:m,
-    view:'table',
-    boards:[
-      {id:uid(),name:'Proyectos del equipo',groups:[
-        {id:uid(),name:'Esta semana',color:GROUP_COLORS[0],collapsed:false,items:[
-          item('Preparar propuesta para cliente',m[0].id,'doing','high',addDays(2),'Incluir precios actualizados.'),
-          item('Actualizar inventario',m[1].id,'todo','med',addDays(3)),
-          item('Revisar facturas pendientes',m[2].id,'stuck','crit',addDays(-1),'Falta respuesta del proveedor.'),
-        ]},
-        {id:uid(),name:'Próxima semana',color:GROUP_COLORS[1],collapsed:false,items:[
-          item('Reunión de planificación mensual',m[3].id,'todo','med',addDays(8)),
-          item('Publicar contenido en redes',m[0].id,'todo','low',addDays(9)),
-        ]},
-        {id:uid(),name:'Completado',color:GROUP_COLORS[2],collapsed:false,items:[
-          item('Capacitación de nuevo empleado',m[2].id,'done','med',addDays(-4)),
-        ]},
-      ]},
-      {id:uid(),name:'Ventas',groups:[
-        {id:uid(),name:'Clientes potenciales',color:GROUP_COLORS[3],collapsed:false,items:[
-          item('Llamar a cliente nuevo',m[1].id,'todo','high',addDays(1)),
-        ]},
-      ]},
-    ],
-  };
+/* ---------- Preferencias locales (vista, tablero abierto, grupos plegados) ---------- */
+let prefs = {};
+try { prefs = JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch {}
+prefs.collapsed = prefs.collapsed || {};
+
+let state = {workspace:'', members:[], boards:[], view: prefs.view || 'table', currentBoard: prefs.currentBoard};
+let me = null;          // miembro que inició sesión
+let ready = false;      // ya se cargaron los datos
+let openItem = null;    // {g, i}
+let last = null;        // última copia sincronizada con la base de datos
+
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(()=>t.classList.remove('show'), 4000); }
+
+const configured = !SUPABASE_URL.startsWith('PEGAR') && !!window.supabase;
+const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+/* Convierte el estado de la app en filas de cada tabla */
+function flatten(s){
+  const t = {members:{}, settings:{}, boards:{}, task_groups:{}, items:{}, item_updates:{}};
+  s.members.forEach(m => t.members[m.id] = {id:m.id, name:m.name, color:m.color||null, email:m.email ? m.email.toLowerCase() : null, is_admin:!!m.is_admin});
+  t.settings.workspace = {id:'workspace', value:s.workspace};
+  s.boards.forEach((b,bi) => {
+    t.boards[b.id] = {id:b.id, name:b.name, position:bi};
+    b.groups.forEach((g,gi) => {
+      t.task_groups[g.id] = {id:g.id, board_id:b.id, name:g.name, color:g.color, position:gi};
+      g.items.forEach((it,ii) => {
+        t.items[it.id] = {id:it.id, group_id:g.id, name:it.name, owner:it.owner||null, status:it.status, priority:it.priority, due:it.due||null, notes:it.notes||'', position:ii};
+        it.updates.forEach(u => t.item_updates[u.id] = {id:u.id, item_id:it.id, author:u.author||null, text:u.text, ts:Number(u.ts)});
+      });
+    });
+  });
+  return t;
+}
+const UPSERT_ORDER = ['members','settings','boards','task_groups','items','item_updates'];
+const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+function isDirty(){
+  if (!last) return false;
+  const cur = flatten(state);
+  return UPSERT_ORDER.some(t => Object.keys(cur[t]).length !== Object.keys(last[t]).length || Object.keys(cur[t]).some(id => !same(cur[t][id], last[t][id])));
 }
 
-let state;
-try { state = JSON.parse(localStorage.getItem(STORE_KEY)) || seed(); } catch { state = seed(); }
-if (!state.currentBoard || !state.boards.find(b=>b.id===state.currentBoard)) state.currentBoard = state.boards[0]?.id;
-let openItem = null; // {g, i}
-const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+/* Envía a la base de datos solo lo que cambió */
+async function pushChanges(){
+  if (!ready || !last) return;
+  const cur = flatten(state);
+  for (const t of UPSERT_ORDER){
+    const rows = Object.values(cur[t]).filter(r => !same(r, last[t][r.id]));
+    if (rows.length){ const {error} = await sb.from(t).upsert(rows); if (error) throw error; }
+  }
+  for (const t of [...UPSERT_ORDER].reverse()){
+    const ids = Object.keys(last[t]).filter(id => !cur[t][id]);
+    if (ids.length){ const {error} = await sb.from(t).delete().in('id', ids); if (error) throw error; }
+  }
+  last = cur;
+}
+
+/* Descarga todo y arma el estado */
+async function fetchAll(){
+  const q = (t, order='position') => sb.from(t).select('*').order(order);
+  const res = await Promise.all([q('members','created_at'), sb.from('settings').select('*'), q('boards'), q('task_groups'), q('items'), q('item_updates','ts')]);
+  const bad = res.find(r => r.error); if (bad) throw bad.error;
+  const [members, settings, boards, groups, items, updates] = res.map(r => r.data);
+  const s = {
+    workspace: settings.find(x => x.id === 'workspace')?.value || 'Mi Empresa',
+    members: members.map(m => ({id:m.id, name:m.name, color:m.color, email:m.email, is_admin:m.is_admin})),
+    boards: boards.map(b => ({id:b.id, name:b.name, groups: groups.filter(g => g.board_id === b.id).map(g => ({
+      id:g.id, name:g.name, color:g.color, collapsed: !!prefs.collapsed[g.id],
+      items: items.filter(i => i.group_id === g.id).map(i => ({
+        id:i.id, name:i.name, owner:i.owner||'', status:i.status, priority:i.priority, due:i.due||'', notes:i.notes||'',
+        updates: updates.filter(u => u.item_id === i.id).map(u => ({id:u.id, author:u.author||'', text:u.text, ts:Number(u.ts)})),
+      })),
+    }))})),
+    view: state.view, currentBoard: state.currentBoard,
+  };
+  if (!s.boards.find(b => b.id === s.currentBoard)) s.currentBoard = s.boards[0]?.id;
+  return s;
+}
+
+/* Cola: los envíos y las recargas van uno detrás de otro */
+let chain = Promise.resolve();
+const enqueue = fn => chain = chain.then(fn).catch(err => { console.error(err); toast('No se pudo guardar: ' + (err.message || err)); scheduleRefresh(0, true, true); });
+
+const typing = () => { const a = document.activeElement; return a && a.id !== 'search' && (a.matches('input, textarea') || a.isContentEditable); };
+let refreshTimer;
+function scheduleRefresh(delay = 400, force = false, discardLocal = false){
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    if (typing() && !force){ scheduleRefresh(1500); return; }
+    chain = chain.then(async () => {
+      if (!discardLocal) await pushChanges();
+      const fresh = await fetchAll();
+      if (!discardLocal && isDirty()){ scheduleRefresh(); return; }
+      state = fresh; last = flatten(state);
+      me = state.members.find(m => m.id === me?.id) || me;
+      paint();
+    }).catch(err => { console.error(err); toast('Sin conexión con la base de datos. Reintentando…'); scheduleRefresh(5000, false, true); });
+  }, delay);
+}
+
+function save(){
+  prefs.view = state.view; prefs.currentBoard = state.currentBoard;
+  state.boards.forEach(b => b.groups.forEach(g => { if (g.collapsed) prefs.collapsed[g.id] = true; else delete prefs.collapsed[g.id]; }));
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  if (ready) enqueue(pushChanges);
+}
 
 const board = () => state.boards.find(b => b.id === state.currentBoard);
 const member = id => state.members.find(m => m.id === id);
@@ -253,7 +363,12 @@ function matches(it){
 }
 
 /* ---------- Render ---------- */
-function render(){ save(); renderSidebar(); renderHeader(); renderContent(); if (openItem) renderDrawer(); }
+function paint(){
+  renderSidebar(); renderHeader(); renderContent();
+  if (openItem) renderDrawer();
+  if ($('#modal').classList.contains('show')) renderMembers();
+}
+function render(){ save(); paint(); }
 
 function renderSidebar(){
   const ws = $('#workspaceName'); if (document.activeElement !== ws) ws.textContent = state.workspace;
@@ -262,6 +377,7 @@ function renderSidebar(){
       <span>📋 ${esc(b.name)}</span>
       <button class="x" data-act="del-board" data-b="${b.id}" title="Eliminar tablero">✕</button>
     </div>`).join('');
+  $('#meBox').innerHTML = me ? `${avatar(me.id)}<span title="${esc(me.email)}">${esc(me.name)}${me.is_admin?'<span class="badge">admin</span>':''}</span><button class="icon-btn" data-act="logout" title="Cerrar sesión">⎋ Salir</button>` : '';
 }
 
 function renderHeader(){
@@ -368,8 +484,8 @@ function renderDrawer(){
       <textarea class="field" data-field="d-notes" placeholder="Detalles de la tarea…">${esc(it.notes)}</textarea>
       <h4>Actualizaciones</h4>
       <textarea class="field" id="newUpdate" placeholder="Escribe un avance, pregunta o comentario…"></textarea>
-      <div class="row">
-        <select class="field" id="updateAuthor">${state.members.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>
+      <div class="row" style="align-items:center">
+        <span class="count" style="flex:1">Publicas como <b>${esc(me?.name || '')}</b></span>
         <button class="btn" data-act="post-update">Publicar</button>
       </div>
       ${[...it.updates].reverse().map(u => `<div class="update">
@@ -386,10 +502,17 @@ function closeDrawer(){ openItem = null; $('#drawer').classList.remove('show'); 
 function renderMembers(){
   $('#modal').innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">👥 Empleados</h3><button class="icon-btn" data-act="close-drawer" style="font-size:20px">✕</button></div>
-    ${state.members.map(m=>`<div class="member">${avatar(m.id)}<span>${esc(m.name)}</span>
+    ${state.members.map(m=>`<div class="member">${avatar(m.id)}<span>${esc(m.name)}${m.is_admin?'<span class="badge">admin</span>':''}<br><small class="count">${esc(m.email || 'sin acceso a la app')}</small></span>
       <span class="count" style="flex:0;white-space:nowrap">${state.boards.flatMap(b=>b.groups.flatMap(g=>g.items)).filter(i=>i.owner===m.id && i.status!=='done').length} pendientes</span>
-      <button class="icon-btn" data-act="del-member" data-m="${m.id}" title="Quitar">✕</button></div>`).join('') || '<p class="count">Aún no hay empleados.</p>'}
-    <div class="row"><input type="text" class="field" id="newMember" placeholder="Nombre del empleado"><button class="btn" data-act="add-member">Agregar</button></div>`;
+      ${me?.is_admin && m.id !== me.id ? `<button class="icon-btn" data-act="del-member" data-m="${m.id}" title="Quitar">✕</button>` : ''}</div>`).join('') || '<p class="count">Aún no hay empleados.</p>'}
+    ${me?.is_admin ? `
+    <div class="row" style="flex-direction:column">
+      <input type="text" class="field" id="newMember" placeholder="Nombre del empleado">
+      <input type="email" class="field" id="newMemberEmail" placeholder="Correo (para que pueda entrar a la app)">
+      <label class="count"><input type="checkbox" id="newMemberAdmin"> También puede administrar el equipo</label>
+      <button class="btn" data-act="add-member">Agregar empleado</button>
+    </div>
+    <p class="count">Después de agregarlo, el empleado entra a la página, pulsa <b>Crear cuenta</b> con ese mismo correo y elige su contraseña.</p>` : '<p class="count">Solo un administrador puede agregar o quitar empleados.</p>'}`;
 }
 
 /* ---------- Events ---------- */
@@ -435,28 +558,31 @@ document.addEventListener('click', e => {
     case 'close-drawer': closeDrawer(); break;
     case 'post-update': {
       const text = $('#newUpdate').value.trim(); if (!text) return;
-      findItem(openItem.g, openItem.i).updates.push({id:uid(), author:$('#updateAuthor').value, text, ts:Date.now()});
+      findItem(openItem.g, openItem.i).updates.push({id:uid(), author:me?.id || '', text, ts:Date.now()});
       render(); break;
     }
     case 'del-update': { const it = findItem(openItem.g, openItem.i); it.updates = it.updates.filter(u=>u.id!==el.dataset.u); render(); break; }
     case 'members': renderMembers(); $('#modal').classList.add('show'); $('#overlay').classList.add('show'); $('#sidebar').classList.remove('show'); break;
     case 'add-member': {
-      const name = $('#newMember').value.trim(); if (!name) return;
-      state.members.push({id:uid(), name, color:MEMBER_COLORS[state.members.length % MEMBER_COLORS.length]});
-      render(); renderMembers(); $('#newMember').focus(); break;
+      if (!me?.is_admin) return;
+      const name = $('#newMember').value.trim(); if (!name){ $('#newMember').focus(); return; }
+      const email = $('#newMemberEmail').value.trim().toLowerCase();
+      if (email && state.members.some(m => (m.email||'').toLowerCase() === email)){ toast('Ese correo ya está en el equipo.'); return; }
+      state.members.push({id:uid(), name, email: email || null, is_admin: $('#newMemberAdmin').checked, color:MEMBER_COLORS[state.members.length % MEMBER_COLORS.length]});
+      render(); $('#newMember').focus(); break;
     }
     case 'del-member': {
       const m = member(el.dataset.m);
       if (!confirm(`¿Quitar a ${m.name}? Sus tareas quedarán sin asignar.`)) return;
       state.members = state.members.filter(x=>x.id!==m.id);
       state.boards.forEach(b2=>b2.groups.forEach(g2=>g2.items.forEach(it=>{ if (it.owner===m.id) it.owner=''; })));
-      render(); renderMembers(); break;
+      render(); break;
     }
+    case 'logout': sb.auth.signOut(); break;
     case 'export': {
       const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `respaldo-${today()}.json`; a.click(); break;
     }
-    case 'import': $('#importFile').click(); break;
   }
 });
 
@@ -499,17 +625,6 @@ $('#search').addEventListener('input', renderContent);
 $('#personFilter').addEventListener('change', renderContent);
 $('#workspaceName').addEventListener('blur', e => { state.workspace = e.target.textContent.trim() || 'Mi Empresa'; render(); });
 $('#boardTitle').addEventListener('blur', e => { const b = board(); if (b){ b.name = e.target.textContent.trim() || 'Sin nombre'; render(); } });
-$('#importFile').addEventListener('change', async e => {
-  const file = e.target.files[0]; if (!file) return;
-  try {
-    const data = JSON.parse(await file.text());
-    if (!Array.isArray(data.boards) || !Array.isArray(data.members)) throw new Error();
-    if (!confirm('Esto reemplazará todos los datos actuales. ¿Continuar?')) return;
-    state = data; if (!state.boards.find(b=>b.id===state.currentBoard)) state.currentBoard = state.boards[0]?.id;
-    closeDrawer(); render();
-  } catch { alert('El archivo no es una copia válida.'); }
-  e.target.value = '';
-});
 
 /* Drag & drop en Kanban */
 document.addEventListener('dragstart', e => { const c = e.target.closest?.('[data-drag]'); if (c) e.dataTransfer.setData('text/plain', c.dataset.drag); });
@@ -522,7 +637,85 @@ document.addEventListener('drop', e => {
   const it = findItem(g, i); if (it){ it.status = col.dataset.drop; render(); } else col.classList.remove('over');
 });
 
-render();
+/* ---------- Inicio de sesión ---------- */
+let signupMode = false;
+function loginMsg(text, ok){ const m = $('#loginMsg'); m.textContent = text || ''; m.className = ok ? 'ok' : 'err'; }
+function showLogin(sub){
+  $('#login').classList.add('show');
+  if (sub) $('#loginSub').textContent = sub;
+}
+$('#toggleMode').addEventListener('click', () => {
+  signupMode = !signupMode;
+  $('#loginTitle').textContent = signupMode ? 'Crear cuenta' : 'Entrar';
+  $('#loginBtn').textContent = signupMode ? 'Crear cuenta' : 'Entrar';
+  $('#toggleMode').textContent = signupMode ? 'Ya tengo cuenta' : 'Crear cuenta';
+  $('#loginPass').autocomplete = signupMode ? 'new-password' : 'current-password';
+  loginMsg('');
+});
+$('#forgot').addEventListener('click', async () => {
+  const email = $('#loginEmail').value.trim();
+  if (!email){ loginMsg('Escribe tu correo primero.'); return; }
+  const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname});
+  loginMsg(error ? error.message : 'Te enviamos un correo para cambiar tu contraseña.', !error);
+});
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('#loginEmail').value.trim(), password = $('#loginPass').value;
+  $('#loginBtn').disabled = true; loginMsg('');
+  try {
+    if (signupMode){
+      const {data, error} = await sb.auth.signUp({email, password, options:{emailRedirectTo: location.origin + location.pathname}});
+      if (error) throw error;
+      if (!data.session) loginMsg('Cuenta creada. Revisa tu correo y pulsa el enlace de confirmación; después entra aquí.', true);
+    } else {
+      const {error} = await sb.auth.signInWithPassword({email, password});
+      if (error) throw error;
+    }
+  } catch (err){
+    const m = err.message || String(err);
+    loginMsg(/Invalid login/i.test(m) ? 'Correo o contraseña incorrectos.' : /not confirmed/i.test(m) ? 'Primero confirma tu correo con el enlace que te enviamos.' : m);
+  } finally { $('#loginBtn').disabled = false; }
+});
+
+let started = false;
+async function startApp(session){
+  if (started) return; started = true;
+  $('#login').classList.remove('show');
+  try {
+    const fresh = await fetchAll();
+    const email = (session.user.email || '').toLowerCase();
+    me = fresh.members.find(m => (m.email||'').toLowerCase() === email);
+    if (!me){
+      started = false;
+      await sb.auth.signOut();
+      showLogin('');
+      loginMsg(`La cuenta ${email} todavía no está autorizada. Pide a tu administrador que te agregue al equipo con ese correo.`);
+      return;
+    }
+    state = fresh; last = flatten(state); ready = true;
+    paint();
+    sb.channel('cambios').on('postgres_changes', {event:'*', schema:'public'}, () => scheduleRefresh()).subscribe();
+    window.addEventListener('focus', () => scheduleRefresh(0));
+  } catch (err){
+    started = false; console.error(err);
+    showLogin(); loginMsg('No se pudieron cargar los datos: ' + (err.message || err));
+  }
+}
+
+if (!configured){
+  showLogin(window.supabase ? 'Falta configurar la base de datos (SUPABASE_URL y SUPABASE_ANON_KEY).' : 'No se pudo conectar. Revisa tu conexión a internet y recarga la página.');
+  $('#loginForm').style.display = 'none';
+} else {
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY'){
+      const p = prompt('Escribe tu nueva contraseña (mínimo 6 caracteres):');
+      if (p) sb.auth.updateUser({password:p}).then(({error}) => toast(error ? error.message : 'Contraseña actualizada.'));
+    }
+    if (event === 'SIGNED_OUT' && ready){ location.reload(); return; }
+    if (session) setTimeout(() => startApp(session), 0);
+  });
+  sb.auth.getSession().then(({data}) => { if (!data.session) showLogin(); });
+}
 </script>
 </body>
 </html>
